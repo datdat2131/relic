@@ -61,6 +61,26 @@ floors:
 discovery:
   deep-y: -40                 # block đào ở độ cao Y <= giá trị này tính là "đào sâu" (loại DEEP_BLOCKS)
 
+# Tích hợp AstraXDungeon (plugin Dungeon của server)
+#  - Boss/quái Dungeon được nhận diện qua PDC của AstraXDungeon.
+#  - Boss Dungeon dùng máu ảo và chia thưởng cho mọi người tham gia, nên tiến độ hạ Boss + nguyên liệu
+#    được cấp qua phần thưởng của Dungeon (rewards/*.yml, lệnh `relicadmin bosskill/material/drop`)
+#    thay vì chỉ tính cho người tung đòn cuối.
+integration:
+  dungeon:
+    enabled: true
+    boss-key: "astraxdungeon:dungeon_boss"
+    mob-key: "astraxdungeon:dungeon_mob"
+    skip-boss-kill-credit: true     # true = không tính Boss Dungeon theo người đánh cuối (đã tính qua phần thưởng)
+    mob-drop-multiplier: 0.5        # nhân tỉ lệ rơi nguyên liệu khi hạ quái Dungeon (chống cày wave)
+
+# Relic Burst: kỹ năng chủ động, nhấn Shift + F.
+# Chỉ 4 Relic có kỹ năng (khai báo `skill:` trong relic) và chỉ trang bị được 1 Relic có kỹ năng cùng lúc.
+skills:
+  enabled: true
+  hit-players: false          # true = kỹ năng cũng gây sát thương lên người chơi khác (PvP)
+  damage-multiplier: 1.0      # nhân sát thương mọi kỹ năng (cân bằng nhanh)
+
 # Gem khảm vào ổ khảm của Relic. Chế tạo bằng Dust/Core trong GUI Hồ sơ (Q ở Codex).
 # Gem cộng chỉ số cố định, không tăng theo cấp.
 gems:
@@ -250,6 +270,8 @@ sets:
 #           COMBO (value=%/lớp, chance=số lớp tối đa, cooldown=giây mất lớp)
 #           SHIELD (value=% chặn, cooldown=giây hồi) RAGE (value=% tối đa) PLUNDER (value=% rơi thêm)
 #     value, chance (CRIT/DODGE), cooldown (giây), unlock-level
+#  skill : kỹ năng chủ động Shift + F {type, name, cooldown (giây), damage, radius, duration (giây), heal (%)}
+#          type: LIGHTNING_STORM VOLCANO BLACK_HOLE ASTRAL_NOVA. Chỉ trang bị được 1 Relic có skill.
 #  curse : lời nguyền, chỉ số bị trừ cố định {stat, value (âm), text}
 #  hidden/hint/discover : Relic bí ẩn. discover.type: BLOCKS DEEP_BLOCKS BOSS_KILLS MOB_KILLS
 #          OWN_SET (set) RELIC_LEVEL (relic, value) EVENT (Admin cấp bằng /relicadmin discover)
@@ -309,6 +331,7 @@ relics:
     description: ["Nhịp đập của dung nham,", "nung chảy kẻ yếu máu."]
     stats: {DAMAGE: 8, HEALTH: 4}
     passive: {type: EXECUTE, value: 25, unlock-level: 10}
+    skill: {type: VOLCANO, name: "&c🔥 Núi Lửa Phun Trào", cooldown: 75, damage: 14, radius: 10, duration: 5}
     curse: {stat: ARMOR, value: -2, text: "Dung nham thiêu rụi lớp giáp của bạn."}
     orbit: {style: WING}
   blood_heart:
@@ -331,6 +354,7 @@ relics:
     description: ["Lõi sét nén chặt,", "bùng nổ trong những đòn chí mạng."]
     stats: {DAMAGE: 5, SPEED: 3}
     passive: {type: CRIT, value: 50, chance: 15, unlock-level: 10}
+    skill: {type: LIGHTNING_STORM, name: "&e⚡ Thiên Lôi Giáng", cooldown: 60, damage: 12, radius: 9, duration: 5}
     curse: {stat: HEALTH, value: -4, text: "Sét nén chặt đốt cháy sinh lực."}
     orbit: {style: ORBIT}
   hunter_soul:
@@ -365,6 +389,7 @@ relics:
     description: ["Nhìn thấu hư không,", "khiến Boss run sợ."]
     stats: {DAMAGE: 5, ARMOR: 3, HEALTH: 4}
     passive: {type: BOSS_SLAYER, value: 20, unlock-level: 10}
+    skill: {type: BLACK_HOLE, name: "&5🌀 Hố Đen Hư Không", cooldown: 80, damage: 40, radius: 9, duration: 5}
     curse: {stat: SPEED, value: -3, text: "Hư không níu chân người nhìn vào nó."}
     orbit: {style: HALO}
   astrax_heart:
@@ -376,6 +401,7 @@ relics:
     description: ["Di Vật độc quyền của AstraxBox.", "Không chịu gục ngã."]
     stats: {HEALTH: 12, DAMAGE: 8, ARMOR: 4, SPEED: 4}
     passive: {type: LAST_STAND, value: 10, cooldown: 240, unlock-level: 15}
+    skill: {type: ASTRAL_NOVA, name: "&b✦ Astrax Nova", cooldown: 90, damage: 30, radius: 12, duration: 3, heal: 40}
     orbit: {style: WING}
   lost_relic:
     name: "Di Vật Thất Lạc"

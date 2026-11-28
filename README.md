@@ -11,6 +11,11 @@ Hệ thống **Di Vật** độc quyền cho AstraxBox / BoxMine. Paper 1.21.x (
 - **Cộng hưởng cặp:** 8 cặp Relic đi cùng nhau mở thêm chỉ số và nội tại (xem `/relic synergy`, chỉnh trong `synergies`).
 - **Relic Rush:** sự kiện nhân tỉ lệ rơi nguyên liệu toàn server, có bossbar đếm ngược. Bật tay `/relicadmin rush start [phút]` hoặc tự động theo chu kỳ (`relic-rush`).
 - **Nội tại mới:** Bão Đòn (đánh liên tiếp cộng dồn sát thương), Khiên Năng Lượng (chặn một đòn theo chu kỳ), Cuồng Nộ (máu càng thấp càng mạnh), Cướp Đoạt (cơ hội rơi thêm nguyên liệu).
+- **Relic Burst (Shift + F):** 4 Relic có kỹ năng chủ động, mỗi chiêu là một chuỗi hiệu ứng nhiều giai đoạn. **Chỉ trang bị được 1 Relic có kỹ năng** cùng lúc.
+  - Lôi Hạch → *Thiên Lôi Giáng*: bão sét giáng xuống, sét lan truyền giữa quái.
+  - Trái Tim Núi Lửa → *Núi Lửa Phun Trào*: vết nứt dung nham, cột lửa, thiên thạch rơi.
+  - Mắt Hư Không → *Hố Đen Hư Không*: hố đen hút quái, nghiền nát rồi nổ tung.
+  - Trái Tim Astrax → *Astrax Nova*: pentagram, đôi cánh ánh sáng, vụ nổ sao, hồi máu.
 - Chế tạo Relic từ Huyền Thoại trở lên sẽ báo cả server.
 - **Relic bí ẩn & Discovery:** vài Relic hiện `???` trong Codex kèm gợi ý, tự mở khi đạt điều kiện bí mật (đào sâu, hạ Boss, hoàn thiện bộ...). Người khám phá **đầu tiên trên server** được ghi vào *Astrax Archive* và báo cả server. Xem `/relic archive`.
 - **Ký ức & Hồ sơ Relic:** mỗi Relic ghi ngày thức tỉnh, số block/Boss/quái đã cùng trải qua và các cột mốc (cấp 10, tối đa, nội tại ẩn, 1K/10K/100K block, 1/10/50 Boss). Mở bằng phím Q ở Codex.
@@ -28,6 +33,7 @@ Hệ thống **Di Vật** độc quyền cho AstraxBox / BoxMine. Paper 1.21.x (
 | Lệnh | Mô tả |
 |---|---|
 | `/relic` | Mở menu |
+| `Shift + F` | Tung kỹ năng của Relic đang trang bị |
 | `/relic codex` `sets` `synergy` `archive` `quest` `top` | Codex, Bộ, Cộng hưởng, Astrax Archive, Thử Thách, Xếp hạng |
 | `/relic equip\|unequip\|upgrade\|recycle <id>` | Thao tác nhanh |
 | `/relicadmin give <người> <relic> [cấp]` | Cấp Di Vật |
@@ -42,10 +48,17 @@ Hệ thống **Di Vật** độc quyền cho AstraxBox / BoxMine. Paper 1.21.x (
 Quyền: `astraxrelic.use` (mặc định), `astraxrelic.admin` (op).
 
 ## Placeholder
-`shard`, `dust`, `core`, `slot_1..4`, `bonus_health|damage|armor|speed`, `level_<id>`, `set_<id>`, `rush_active`, `rush_left`, `equipped_count`, `owned_count`, `total_levels`.
+`shard`, `dust`, `core`, `slot_1..4`, `bonus_health|damage|armor|speed`, `level_<id>`, `set_<id>`, `skill_cooldown`, `rush_active`, `rush_left`, `equipped_count`, `owned_count`, `total_levels`.
 
 ## Cân bằng
 `caps` trong config giới hạn tổng Máu/Sát thương/Giáp/Tốc độ. Sát thương Relic tính qua event, nên cộng được cả với vũ khí/skill gây sát thương Bukkit thông thường.
 
 ## Vật phẩm bay
 Dùng thực thể `ItemDisplay` (không lưu vào world, tự xóa khi người chơi thoát/chết). Nếu server nặng, tăng `orbit.update-ticks` hoặc đặt `orbit.enabled: false`.
+
+## Tích hợp AstraXDungeon
+Plugin tự nhận diện Boss/quái do AstraXDungeon sinh ra (qua PDC) và chạy cùng nhau mà không cần sửa code Dungeon:
+- Sát thương Relic áp **trước** khi Dungeon đọc sát thương, nên cộng đúng vào máu ảo của Boss. Kỹ năng Shift + F tính vào đóng góp Boss.
+- Phần thưởng Relic chia qua file `rewards/*.yml` của Dungeon (kiểu `COMMAND`): nguyên liệu, tiến độ hạ Boss và Relic theo từng Boss. Dùng gói `AstraXDungeon-rewards-relic.zip`.
+- Quái Dungeon rơi nguyên liệu với tỉ lệ nhân `integration.dungeon.mob-drop-multiplier` (mặc định 0.5) để chống cày wave.
+- Lệnh dành cho phần thưởng: `relicadmin material <người> <shard|dust|core> <số>`, `relicadmin bosskill <người> [số]`, `relicadmin drop <người> <relic>` (đã có thì đổi thành Shard), `relicadmin discover <người> <relic>`.

@@ -170,6 +170,17 @@ public final class Model {
         public String relic = "";
     }
 
+    /** Kỹ năng chủ động (Shift + F). type: LIGHTNING_STORM, VOLCANO, BLACK_HOLE, ASTRAL_NOVA. */
+    public static final class SkillDef {
+        public String type = "";
+        public String name = "";
+        public int cooldown = 60;
+        public double damage = 10;
+        public double radius = 9;
+        public double duration = 5;
+        public double heal = 0;
+    }
+
     public static final class GemDef {
         public String id;
         public String name;
@@ -195,6 +206,7 @@ public final class Model {
         public boolean hidden;
         public String hint = "";
         public DiscoverDef discover;
+        public SkillDef skill;
     }
 
     /** Cộng hưởng cặp: trang bị đủ các Relic trong danh sách sẽ nhận thêm chỉ số / nội tại. */

@@ -336,6 +336,11 @@ public final class RelicGui implements Listener {
                 l.add("&8  Mở khóa ở cấp " + r.passive.unlockLevel);
             }
         }
+        if (r.skill != null) {
+            l.add("&6⚡ Kỹ năng: " + r.skill.name + " &8(Shift + F)");
+            l.add("&7  Hồi chiêu: &f" + r.skill.cooldown + "s");
+            l.add("&c  Chỉ trang bị được 1 Di Vật có kỹ năng");
+        }
         if (r.curse != null) {
             l.add("&c☠ Lời nguyền: " + r.curse.stat.line(r.curse.value));
             if (!r.curse.text.isEmpty()) l.add("&8  " + r.curse.text);

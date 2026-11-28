@@ -15,6 +15,7 @@ import com.astraxbox.relic.Model.RarityInfo;
 import com.astraxbox.relic.Model.RelicDef;
 import com.astraxbox.relic.Model.RelicRecord;
 import com.astraxbox.relic.Model.RelicSet;
+import com.astraxbox.relic.Model.SkillDef;
 import com.astraxbox.relic.Model.Synergy;
 import com.astraxbox.relic.Model.Stat;
 import java.util.ArrayList;
@@ -52,6 +53,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.EquipmentSlotGroup;
 import org.bukkit.inventory.ItemStack;
@@ -73,6 +75,15 @@ public final class RelicManager {
     private final Map<String, String[]> serverFirst = new ConcurrentHashMap<>();
     private final Map<Stat, Double> floors = new EnumMap<>(Stat.class);
     public int deepY = -40;
+    public boolean skillsEnabled = true;
+    public boolean dgEnabled = true;
+    public boolean dgSkipBossCredit = true;
+    public double dgMobDropMult = 0.5;
+    private NamespacedKey dgBossKey;
+    private NamespacedKey dgMobKey;
+    public boolean skillHitPlayers = false;
+    public double skillDamageMult = 1.0;
+    public volatile boolean skillDamage = false;
     public static final Map<String, String> MEMORY_NAMES = new LinkedHashMap<>();
 
     static {
@@ -194,6 +205,14 @@ public final class RelicManager {
         bossNames = lower(c.getStringList("boss.name-keywords"));
 
         deepY = c.getInt("discovery.deep-y", -40);
+        skillsEnabled = c.getBoolean("skills.enabled", true);
+        dgEnabled = c.getBoolean("integration.dungeon.enabled", true);
+        dgSkipBossCredit = c.getBoolean("integration.dungeon.skip-boss-kill-credit", true);
+        dgMobDropMult = c.getDouble("integration.dungeon.mob-drop-multiplier", 0.5);
+        dgBossKey = NamespacedKey.fromString(c.getString("integration.dungeon.boss-key", "astraxdungeon:dungeon_boss"));
+        dgMobKey = NamespacedKey.fromString(c.getString("integration.dungeon.mob-key", "astraxdungeon:dungeon_mob"));
+        skillHitPlayers = c.getBoolean("skills.hit-players", false);
+        skillDamageMult = c.getDouble("skills.damage-multiplier", 1.0);
         floors.put(Stat.HEALTH, c.getDouble("floors.HEALTH", -10));
         floors.put(Stat.DAMAGE, c.getDouble("floors.DAMAGE", -50));
         floors.put(Stat.ARMOR, c.getDouble("floors.ARMOR", -10));
@@ -234,6 +253,23 @@ public final class RelicManager {
                 r.icon = m != null ? m : Material.PAPER;
                 r.description = s.getStringList("description");
                 r.stats = readStats(s.getConfigurationSection("stats"));
+                ConfigurationSection ks = s.getConfigurationSection("skill");
+                if (ks != null) {
+                    SkillDef k = new SkillDef();
+                    k.type = ks.getString("type", "").toUpperCase(Locale.ROOT);
+                    k.name = ks.getString("name", r.name);
+                    k.cooldown = Math.max(1, ks.getInt("cooldown", 60));
+                    k.damage = ks.getDouble("damage", 10);
+                    k.radius = Math.max(3, ks.getDouble("radius", 9));
+                    k.duration = Math.max(1, ks.getDouble("duration", 5));
+                    k.heal = ks.getDouble("heal", 0);
+                    if (k.type.equals("LIGHTNING_STORM") || k.type.equals("VOLCANO")
+                            || k.type.equals("BLACK_HOLE") || k.type.equals("ASTRAL_NOVA")) {
+                        r.skill = k;
+                    } else {
+                        plugin.getLogger().warning("Kỹ năng sai ở relic " + id + ": " + k.type);
+                    }
+                }
                 r.hidden = s.getBoolean("hidden", false);
                 r.hint = s.getString("hint", "");
                 ConfigurationSection dc = s.getConfigurationSection("discover");
@@ -873,6 +909,14 @@ public final class RelicManager {
         PlayerData d = data(p);
         if (!d.owns(r.id)) { msg(p, "&cBạn chưa sở hữu Di Vật này."); return false; }
         if (d.isEquipped(r.id)) { msg(p, "&eDi Vật này đang được trang bị."); return false; }
+        if (r.skill != null) {
+            for (RelicDef x : equippedDefs(d)) {
+                if (x.skill != null && !x.id.equals(r.id)) {
+                    msg(p, "&cChỉ trang bị được &f1 &cDi Vật có kỹ năng. Hãy tháo &f" + strip(x.name) + " &ctrước.");
+                    return false;
+                }
+            }
+        }
         int slot = d.freeSlot(slotsFor(d));
         if (slot < 0) { msg(p, "&cChỉ trang bị được &f" + slotsFor(d) + " &cDi Vật. Hãy tháo một cái trước."); return false; }
         d.equipAt(slot, r.id);
@@ -923,6 +967,31 @@ public final class RelicManager {
         refresh(target);
     }
 
+    /** Phần thưởng từ plugin khác: nhận Relic mới, hoặc đổi sang nguyên liệu nếu đã có. */
+    public void dropRelic(Player target, RelicDef r) {
+        PlayerData d = data(target);
+        RarityInfo ri = rarities.get(r.rarity);
+        if (d.owns(r.id)) {
+            int shard = Math.max(5, (int) Math.round(ri.craftShards * refundRatio));
+            int core = (int) Math.round(ri.craftCores * refundRatio);
+            d.add("shard", shard);
+            d.add("core", core);
+            msg(target, "&7Bạn đã có " + ri.color + r.name + "&7, đổi thành &b+" + shard + " Shard"
+                    + (core > 0 ? "&7, &d+" + core + " Core" : "") + "&7.");
+            return;
+        }
+        if (r.hidden) {
+            discover(target, r);
+        } else {
+            d.setLevel(r.id, 1);
+            refresh(target);
+            msg(target, "&6✦ Bạn nhận được Di Vật " + ri.color + r.name + "&6!");
+            target.playSound(target.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f);
+        }
+        checkQuest(target);
+        checkDiscoveries(target);
+    }
+
     // ===================== Nguyên liệu rơi =====================
 
     public static String materialName(String mat) {
@@ -934,6 +1003,10 @@ public final class RelicManager {
     }
 
     public void rollDrops(Player p, String source) {
+        rollDrops(p, source, 1.0);
+    }
+
+    public void rollDrops(Player p, String source, double extraMult) {
         List<DropRule> rules = drops.get(source);
         if (rules == null || rules.isEmpty()) return;
         PlayerData d = data(p);
@@ -941,7 +1014,7 @@ public final class RelicManager {
         ThreadLocalRandom rnd = ThreadLocalRandom.current();
         StringBuilder sb = new StringBuilder();
         for (DropRule dr : rules) {
-            if (rnd.nextDouble() < dr.chance * luck) {
+            if (rnd.nextDouble() < dr.chance * luck * extraMult) {
                 int amt = dr.min + rnd.nextInt(dr.max - dr.min + 1);
                 d.add(dr.material, amt);
                 sb.append("&f+").append(amt).append(' ').append(materialName(dr.material)).append("  ");
@@ -1270,7 +1343,19 @@ public final class RelicManager {
         return false;
     }
 
+    /** Boss do AstraXDungeon sinh ra (đánh dấu bằng PDC). */
+    public boolean isDungeonBoss(org.bukkit.entity.Entity e) {
+        return dgEnabled && dgBossKey != null && e.getPersistentDataContainer().has(dgBossKey, PersistentDataType.BYTE);
+    }
+
+    /** Quái thường/tinh anh do AstraXDungeon sinh ra. */
+    public boolean isDungeonMob(org.bukkit.entity.Entity e) {
+        return dgEnabled && dgMobKey != null && e.getPersistentDataContainer().has(dgMobKey, PersistentDataType.BYTE);
+    }
+
     public boolean isBoss(LivingEntity e) {
+        if (isDungeonBoss(e)) return true;
+        if (isDungeonMob(e)) return false;
         if (bossTypes.contains(e.getType().name())) return true;
         if (e.getMaxHealth() >= bossMinHealth) return true;
         if (e.customName() != null && !bossNames.isEmpty()) {
@@ -1278,6 +1363,10 @@ public final class RelicManager {
             for (String k : bossNames) if (n.contains(k)) return true;
         }
         return false;
+    }
+
+    public static String strip(String s) {
+        return s.replaceAll("&[0-9a-fk-orA-FK-OR]", "");
     }
 
     public static String fmt(double v) {

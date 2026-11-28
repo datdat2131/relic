@@ -43,6 +43,7 @@ public final class RelicExpansion extends PlaceholderExpansion {
         String key = params.toLowerCase();
 
         switch (key) {
+            case "skill_cooldown": return String.valueOf(plugin.skills().cooldownLeftSec(p));
             case "rush_active": return String.valueOf(m.isRush());
             case "rush_left": return String.valueOf(m.rushLeftSec());
             case "shard": return String.valueOf(d.get("shard"));

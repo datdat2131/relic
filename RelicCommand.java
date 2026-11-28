@@ -160,6 +160,16 @@ public final class RelicCommand implements CommandExecutor, TabCompleter {
                 mgr().refresh(target);
                 mgr().msg(sender, "&aĐã xóa &f" + r.id + " &akhỏi &f" + target.getName() + ".");
             }
+            case "drop" -> {
+                if (args.length < 3) { usage(sender); return true; }
+                RelicDef r = mgr().relics.get(args[2].toLowerCase(Locale.ROOT));
+                if (r == null) { mgr().msg(sender, "&cKhông có Di Vật &f" + args[2]); return true; }
+                mgr().dropRelic(target, r);
+            }
+            case "bosskill" -> {
+                int n = args.length > 2 ? Math.max(1, Math.min(100, parse(args[2], 1))) : 1;
+                for (int i = 0; i < n; i++) mgr().countKill(target, true);
+            }
             case "discover" -> {
                 if (args.length < 3) { usage(sender); return true; }
                 RelicDef r = mgr().relics.get(args[2].toLowerCase(Locale.ROOT));
@@ -208,6 +218,8 @@ public final class RelicCommand implements CommandExecutor, TabCompleter {
         mgr().msg(s, "&7/relicadmin remove <người chơi> <relic>");
         mgr().msg(s, "&7/relicadmin material <người chơi> <shard|dust|core> <số>");
         mgr().msg(s, "&7/relicadmin slot <người chơi> <unlock|lock>");
+        mgr().msg(s, "&7/relicadmin drop <người chơi> <relic> &8(nhận mới, trùng thì đổi Shard)");
+        mgr().msg(s, "&7/relicadmin bosskill <người chơi> [số] &8(cộng tiến độ hạ Boss)");
         mgr().msg(s, "&7/relicadmin discover <người chơi> <relic>");
         mgr().msg(s, "&7/relicadmin gem <người chơi> <gem> <số>");
         mgr().msg(s, "&7/relicadmin rush <start [phút]|stop>");
@@ -224,7 +236,7 @@ public final class RelicCommand implements CommandExecutor, TabCompleter {
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (command.getName().equalsIgnoreCase("relicadmin")) {
             if (!sender.hasPermission("astraxrelic.admin")) return List.of();
-            if (args.length == 1) return filter(List.of("give", "remove", "discover", "gem", "slot", "material", "rush", "reload"), args[0]);
+            if (args.length == 1) return filter(List.of("give", "remove", "drop", "bosskill", "discover", "gem", "slot", "material", "rush", "reload"), args[0]);
             if (args.length == 2 && args[0].equalsIgnoreCase("rush")) return filter(List.of("start", "stop"), args[1]);
             if (args.length == 2 && !args[0].equalsIgnoreCase("reload")) {
                 List<String> names = new ArrayList<>();
@@ -233,7 +245,7 @@ public final class RelicCommand implements CommandExecutor, TabCompleter {
             }
             if (args.length == 3) {
                 switch (args[0].toLowerCase(Locale.ROOT)) {
-                    case "give", "remove", "discover" -> { return filter(mgr().relics.keySet(), args[2]); }
+                    case "give", "remove", "drop", "discover" -> { return filter(mgr().relics.keySet(), args[2]); }
                     case "gem" -> { return filter(mgr().gems.keySet(), args[2]); }
                     case "material" -> { return filter(List.of("shard", "dust", "core"), args[2]); }
                     case "slot" -> { return filter(List.of("unlock", "lock"), args[2]); }

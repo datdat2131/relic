@@ -14,6 +14,7 @@ public final class AstraxRelic extends JavaPlugin {
     private DataStore store;
     private RelicManager manager;
     private RelicGui gui;
+    private RelicSkills skills;
     private long auraTicks;
     private int seconds;
 
@@ -24,6 +25,8 @@ public final class AstraxRelic extends JavaPlugin {
     public RelicManager manager() { return manager; }
 
     public RelicGui gui() { return gui; }
+
+    public RelicSkills skills() { return skills; }
 
     /** Chuyển chuỗi có mã màu & thành Component (không in nghiêng). */
     public static Component c(String legacy) {
@@ -45,6 +48,7 @@ public final class AstraxRelic extends JavaPlugin {
         manager = new RelicManager(this);
         manager.reload();
         gui = new RelicGui(this);
+        skills = new RelicSkills(this);
 
         getServer().getPluginManager().registerEvents(new RelicListener(this), this);
         getServer().getPluginManager().registerEvents(gui, this);
@@ -90,6 +94,7 @@ public final class AstraxRelic extends JavaPlugin {
         if (manager != null) {
             for (Player p : Bukkit.getOnlinePlayers()) manager.clear(p);
             manager.clearAllOrbits();
+            if (skills != null) skills.shutdown();
             manager.hideRushBar();
             manager.saveAll();
         }

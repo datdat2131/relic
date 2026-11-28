@@ -26,6 +26,7 @@ import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
@@ -56,6 +57,16 @@ public final class RelicListener implements Listener {
         Bukkit.getScheduler().runTask(plugin, () -> plugin.manager().refresh(p));
     }
 
+    /** Shift + F: tung kỹ năng của Di Vật đang trang bị. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onSwap(PlayerSwapHandItemsEvent e) {
+        Player p = e.getPlayer();
+        if (!p.isSneaking()) return;
+        if (!plugin.skills().hasSkillEquipped(p)) return;
+        e.setCancelled(true);
+        plugin.skills().cast(p);
+    }
+
     @EventHandler
     public void onQuit(PlayerQuitEvent e) {
         plugin.manager().unload(e.getPlayer());
@@ -77,19 +88,26 @@ public final class RelicListener implements Listener {
         Player killer = ent.getKiller();
         if (killer == null) return;
         RelicManager m = plugin.manager();
+        // Boss Dungeon: thưởng/tiến độ được chia cho mọi người tham gia qua phần thưởng của Dungeon
+        if (m.dgSkipBossCredit && m.isDungeonBoss(ent)) {
+            m.onKill(killer);
+            return;
+        }
         boolean boss = m.isBoss(ent);
+        double mult = m.isDungeonMob(ent) ? m.dgMobDropMult : 1.0;
         String src = boss ? "boss-kill" : "mob-kill";
-        m.rollDrops(killer, src);
+        m.rollDrops(killer, src, mult);
         for (ActivePassive a : m.passives(m.data(killer))) {
             if (a.type == Passive.PLUNDER && ThreadLocalRandom.current().nextDouble() * 100.0 < Math.min(100.0, a.value)) {
-                m.rollDrops(killer, src);
+                m.rollDrops(killer, src, mult);
             }
         }
         m.onKill(killer);
         m.countKill(killer, boss);
     }
 
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    // NORMAL: chạy TRƯỚC các plugin đọc getFinalDamage ở HIGH (ví dụ Boss máu ảo của AstraXDungeon)
+    @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
     public void onDamage(EntityDamageEvent e) {
         RelicManager m = plugin.manager();
         ThreadLocalRandom rnd = ThreadLocalRandom.current();
@@ -149,12 +167,15 @@ public final class RelicListener implements Listener {
                 double th = m.passiveSum(vps, Passive.THORNS);
                 if (th > 0) {
                     double reflect = Math.min(20.0, e.getFinalDamage() * th / 100.0);
-                    if (reflect > 0) atkLiving.damage(reflect);
+                    if (reflect > 0) {
+                        m.skillDamage = true;
+                        try { atkLiving.damage(reflect, vp); } finally { m.skillDamage = false; }
+                    }
                 }
             }
 
             // Buff người đánh
-            if (atk != null && victim instanceof LivingEntity target && victim != atk) {
+            if (atk != null && victim instanceof LivingEntity target && victim != atk && !m.skillDamage) {
                 PlayerData ad = m.data(atk);
                 double pct = m.bonus(ad, Stat.DAMAGE);
                 boolean crit = false;
@@ -201,18 +222,25 @@ public final class RelicListener implements Listener {
             }
         }
 
-        // ---------- Ý Chí Cuối Cùng ----------
-        if (vp != null && !vps.isEmpty() && !e.isCancelled() && e.getFinalDamage() >= vp.getHealth()) {
-            for (ActivePassive a : vps) {
-                if (a.type == Passive.LAST_STAND && m.tryUse(vd, a)) {
-                    e.setCancelled(true);
-                    vp.setHealth(Math.min(m.maxHealth(vp), Math.max(1.0, a.value)));
-                    vp.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 60, 2));
-                    vp.playSound(vp.getLocation(), Sound.ITEM_TOTEM_USE, 0.8f, 1.2f);
-                    vp.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, vp.getLocation().add(0, 1, 0), 40, 0.4, 0.6, 0.4, 0.3);
-                    vp.sendActionBar(AstraxRelic.c("&6✦ Ý Chí Cuối Cùng đã cứu bạn!"));
-                    break;
-                }
+    }
+
+    /** Chạy muộn (HIGHEST) để kiểm tra "sắp chết" sau khi mọi plugin đã chỉnh sát thương. */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onLastStand(EntityDamageEvent e) {
+        if (!(e.getEntity() instanceof Player vp)) return;
+        RelicManager m = plugin.manager();
+        PlayerData vd = m.data(vp);
+        List<ActivePassive> vps = m.passives(vd);
+        if (vps.isEmpty() || e.getFinalDamage() < vp.getHealth()) return;
+        for (ActivePassive a : vps) {
+            if (a.type == Passive.LAST_STAND && m.tryUse(vd, a)) {
+                e.setCancelled(true);
+                vp.setHealth(Math.min(m.maxHealth(vp), Math.max(1.0, a.value)));
+                vp.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 60, 2));
+                vp.playSound(vp.getLocation(), Sound.ITEM_TOTEM_USE, 0.8f, 1.2f);
+                vp.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, vp.getLocation().add(0, 1, 0), 40, 0.4, 0.6, 0.4, 0.3);
+                vp.sendActionBar(AstraxRelic.c("&6✦ Ý Chí Cuối Cùng đã cứu bạn!"));
+                break;
             }
         }
     }
