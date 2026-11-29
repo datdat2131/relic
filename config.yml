@@ -5,10 +5,15 @@
 #  + Nội tại ẩn (mở khóa theo cấp) + vật phẩm mini bay quanh người để người khác nhìn thấy.
 # ============================================================
 
+# Phiên bản cấu trúc config. Khi plugin lên bản mới, các mục còn thiếu sẽ được TỰ THÊM vào file này
+# (giữ nguyên giá trị bạn đã chỉnh, có sao lưu config.yml.bak-...). Thêm thủ công: /relicadmin config
+config-version: 2
+
 messages:
   prefix: "&8[&bAstraxRelic&8] &7"
 
 settings:
+  auto-update-config: true    # false = không tự thêm mục mới khi plugin cập nhật (vẫn dùng được /relicadmin config)
   slots: 3                    # số slot thường (1-3). Slot thứ 4 là slot đặc biệt, xem ultimate-quest
   max-level: 30
   level-scale: 0.04           # chỉ số = base * (1 + (level-1) * level-scale)

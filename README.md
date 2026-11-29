@@ -62,3 +62,10 @@ Plugin tự nhận diện Boss/quái do AstraXDungeon sinh ra (qua PDC) và ch�
 - Phần thưởng Relic chia qua file `rewards/*.yml` của Dungeon (kiểu `COMMAND`): nguyên liệu, tiến độ hạ Boss và Relic theo từng Boss. Dùng gói `AstraXDungeon-rewards-relic.zip`.
 - Quái Dungeon rơi nguyên liệu với tỉ lệ nhân `integration.dungeon.mob-drop-multiplier` (mặc định 0.5) để chống cày wave.
 - Lệnh dành cho phần thưởng: `relicadmin material <người> <shard|dust|core> <số>`, `relicadmin bosskill <người> [số]`, `relicadmin drop <người> <relic>` (đã có thì đổi thành Shard), `relicadmin discover <người> <relic>`.
+
+## Tự cập nhật config
+Khi thay jar bản mới, plugin so sánh `config-version` và **tự thêm các mục còn thiếu** (Relic mới, kỹ năng, Gem, tùy chọn mới...) vào `config.yml` của server:
+- Giữ nguyên mọi giá trị và chú thích bạn đã chỉnh, không ghi đè gì đã có.
+- Sao lưu `config.yml.bak-<thời gian>` trước khi sửa (giữ 5 bản gần nhất) và tự kiểm tra kết quả, nếu bất thường thì hủy.
+- Chạy tay bất cứ lúc nào: `/relicadmin config`. Tắt tự động: `settings.auto-update-config: false`.
+- Không đổi các giá trị đã có. Muốn lấy giá trị mặc định mới thì xóa mục đó rồi chạy `/relicadmin config`.

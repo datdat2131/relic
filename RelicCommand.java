@@ -127,6 +127,23 @@ public final class RelicCommand implements CommandExecutor, TabCompleter {
             mgr().msg(sender, "&aĐã reload config. &7(" + mgr().relics.size() + " Di Vật)");
             return true;
         }
+        if (sub.equals("config")) {
+            try {
+                List<String> added = ConfigUpdater.update(plugin, true);
+                mgr().reload();
+                if (added.isEmpty()) {
+                    mgr().msg(sender, "&aConfig đã đầy đủ, không có mục nào cần thêm.");
+                } else {
+                    mgr().msg(sender, "&aĐã thêm &f" + added.size() + " &amục cấu hình mới (có sao lưu config.yml.bak-...).");
+                    int show = Math.min(8, added.size());
+                    for (int i = 0; i < show; i++) mgr().msg(sender, "&8 + &7" + added.get(i));
+                    if (added.size() > show) mgr().msg(sender, "&8 ... và " + (added.size() - show) + " mục khác");
+                }
+            } catch (Exception e) {
+                mgr().msg(sender, "&cLỗi cập nhật config: " + e.getMessage());
+            }
+            return true;
+        }
         if (sub.equals("rush")) {
             if (args.length >= 2 && args[1].equalsIgnoreCase("stop")) {
                 if (mgr().isRush()) mgr().stopRush();
@@ -223,6 +240,7 @@ public final class RelicCommand implements CommandExecutor, TabCompleter {
         mgr().msg(s, "&7/relicadmin discover <người chơi> <relic>");
         mgr().msg(s, "&7/relicadmin gem <người chơi> <gem> <số>");
         mgr().msg(s, "&7/relicadmin rush <start [phút]|stop>");
+        mgr().msg(s, "&7/relicadmin config &8(thêm mục config còn thiếu, giữ nguyên giá trị đã chỉnh)");
         mgr().msg(s, "&7/relicadmin reload");
     }
 
@@ -236,8 +254,9 @@ public final class RelicCommand implements CommandExecutor, TabCompleter {
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (command.getName().equalsIgnoreCase("relicadmin")) {
             if (!sender.hasPermission("astraxrelic.admin")) return List.of();
-            if (args.length == 1) return filter(List.of("give", "remove", "drop", "bosskill", "discover", "gem", "slot", "material", "rush", "reload"), args[0]);
+            if (args.length == 1) return filter(List.of("give", "remove", "drop", "bosskill", "discover", "gem", "slot", "material", "rush", "config", "reload"), args[0]);
             if (args.length == 2 && args[0].equalsIgnoreCase("rush")) return filter(List.of("start", "stop"), args[1]);
+            if (args.length == 2 && (args[0].equalsIgnoreCase("reload") || args[0].equalsIgnoreCase("config"))) return List.of();
             if (args.length == 2 && !args[0].equalsIgnoreCase("reload")) {
                 List<String> names = new ArrayList<>();
                 for (Player p : Bukkit.getOnlinePlayers()) names.add(p.getName());

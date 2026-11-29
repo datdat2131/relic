@@ -39,6 +39,12 @@ public final class AstraxRelic extends JavaPlugin {
         instance = this;
         saveDefaultConfig();
         try {
+            ConfigUpdater.update(this, false);
+        } catch (Exception e) {
+            getLogger().warning("Không cập nhật được config: " + e.getMessage());
+        }
+        reloadConfig();
+        try {
             store = new DataStore(this);
         } catch (Exception e) {
             getLogger().severe("Không thể mở SQLite: " + e.getMessage());
