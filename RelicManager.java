@@ -111,6 +111,7 @@ public final class RelicManager {
     private Attribute attrSpeed;
 
     public int slots = 3;
+    public int autosaveMinutes = 5;
     public int maxLevel = 30;
     public double levelScale = 0.04;
     public double dustBase = 10;
@@ -171,6 +172,7 @@ public final class RelicManager {
         attrSpeed = findAttr("movement_speed", "generic.movement_speed");
 
         prefix = c.getString("messages.prefix", "&8[&bAstraxRelic&8] &7");
+        autosaveMinutes = Math.max(1, c.getInt("settings.autosave-minutes", 5));
         slots = Math.max(1, Math.min(3, c.getInt("settings.slots", 3))); // slot thứ 4 là slot đặc biệt
         maxLevel = Math.max(1, c.getInt("settings.max-level", 30));
         levelScale = c.getDouble("settings.level-scale", 0.04);
@@ -483,11 +485,11 @@ public final class RelicManager {
     public void unload(Player p) {
         clearOrbit(p);
         PlayerData d = cache.remove(p.getUniqueId());
-        if (d != null) plugin.store().save(d);
+        if (d != null) plugin.store().saveAsync(d); // ghi ở luồng nền, không chặn server
     }
 
     public void saveAll() {
-        for (PlayerData d : cache.values()) plugin.store().save(d);
+        plugin.store().saveAllAsync(new ArrayList<>(cache.values()));
     }
 
     // ===================== Chỉ số & thuộc tính =====================
@@ -717,7 +719,7 @@ public final class RelicManager {
         }
         ItemDisplay[] arr = orbits.computeIfAbsent(p.getUniqueId(), k -> new ItemDisplay[4]);
         Location base = p.getLocation();
-        double t = tick * 0.12 * orbitUpdateTicks;
+        double t = tick * 0.12;
         for (int i = 0; i < 4; i++) {
             RelicDef r = bySlot[i];
             ItemDisplay e = arr[i];
@@ -822,6 +824,12 @@ public final class RelicManager {
         ItemDisplay[] arr = orbits.remove(p.getUniqueId());
         if (arr == null) return;
         for (ItemDisplay e : arr) if (e != null) e.remove();
+    }
+
+    public int orbitEntityCount() {
+        int n = 0;
+        for (ItemDisplay[] arr : orbits.values()) for (ItemDisplay e : arr) if (e != null) n++;
+        return n;
     }
 
     public void clearAllOrbits() {
@@ -1190,14 +1198,14 @@ public final class RelicManager {
                 bo = rec.bosses;
             }
             if (blocks > 0) {
-                if (b >= 1000) addMemory(p, r, "blocks1k", true);
-                if (b >= 10000) addMemory(p, r, "blocks10k", true);
-                if (b >= 100000) addMemory(p, r, "blocks100k", true);
+                if (b == 1000) addMemory(p, r, "blocks1k", true);
+                if (b == 10000) addMemory(p, r, "blocks10k", true);
+                if (b == 100000) addMemory(p, r, "blocks100k", true);
             }
             if (bosses > 0) {
-                if (bo >= 1) addMemory(p, r, "boss1", true);
-                if (bo >= 10) addMemory(p, r, "boss10", true);
-                if (bo >= 50) addMemory(p, r, "boss50", true);
+                if (bo == 1) addMemory(p, r, "boss1", true);
+                if (bo == 10) addMemory(p, r, "boss10", true);
+                if (bo == 50) addMemory(p, r, "boss50", true);
             }
         }
     }
@@ -1319,11 +1327,12 @@ public final class RelicManager {
         d.markDiscovered(r.id);
         d.setLevel(r.id, 1);
         RarityInfo ri = rarities.get(r.rarity);
-        boolean first = !serverFirst.containsKey(r.id) && plugin.store().tryRecordFirst(r.id, p.getUniqueId(), p.getName());
+        String[] info = {p.getUniqueId().toString(), p.getName(), String.valueOf(System.currentTimeMillis())};
+        boolean first = serverFirst.putIfAbsent(r.id, info) == null;
+        if (first) plugin.store().recordFirstAsync(r.id, p.getUniqueId(), p.getName());
         p.showTitle(Title.title(AstraxRelic.c("&6✦ DISCOVERY! ✦"), AstraxRelic.c(ri.color + r.name)));
         p.playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f);
         if (first) {
-            serverFirst.put(r.id, new String[]{p.getUniqueId().toString(), p.getName(), String.valueOf(System.currentTimeMillis())});
             Bukkit.broadcast(AstraxRelic.c("&8&m                                        "));
             Bukkit.broadcast(AstraxRelic.c("&6✦ DISCOVERY!"));
             Bukkit.broadcast(AstraxRelic.c("&f" + p.getName() + " &7đã khám phá Di Vật: " + ri.color + r.name));

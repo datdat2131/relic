@@ -69,3 +69,9 @@ Khi thay jar bản mới, plugin so sánh `config-version` và **tự thêm các
 - Sao lưu `config.yml.bak-<thời gian>` trước khi sửa (giữ 5 bản gần nhất) và tự kiểm tra kết quả, nếu bất thường thì hủy.
 - Chạy tay bất cứ lúc nào: `/relicadmin config`. Tắt tự động: `settings.auto-update-config: false`.
 - Không đổi các giá trị đã có. Muốn lấy giá trị mặc định mới thì xóa mục đó rồi chạy `/relicadmin config`.
+
+## Hiệu năng
+- Mọi thao tác ghi SQLite chạy ở luồng nền riêng (không bao giờ chặn luồng chính), bật WAL, tự lưu gộp một giao dịch.
+- Vật phẩm bay tự giảm tần suất cập nhật khi TPS tụt (dưới 18 thì chậm gấp đôi, dưới 15 thì gấp bốn).
+- `/relicadmin perf`: xem TPS, số thực thể vật phẩm bay, thời gian mỗi lần cập nhật, hàng đợi database.
+- Nếu vẫn thấy nặng: tăng `orbit.update-ticks` lên 4–5, hoặc đặt `orbit.enabled: false`.

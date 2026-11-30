@@ -101,6 +101,7 @@ public final class RelicCommand implements CommandExecutor, TabCompleter {
     private void top(CommandSender sender) {
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
             mgr().saveAll();
+            plugin.store().flush();
             List<String[]> rows = plugin.store().top(10);
             Bukkit.getScheduler().runTask(plugin, () -> {
                 sender.sendMessage(AstraxRelic.c("&8&m      &r &b✦ Top Di Vật &8&m      "));
@@ -125,6 +126,16 @@ public final class RelicCommand implements CommandExecutor, TabCompleter {
         if (sub.equals("reload")) {
             mgr().reload();
             mgr().msg(sender, "&aĐã reload config. &7(" + mgr().relics.size() + " Di Vật)");
+            return true;
+        }
+        if (sub.equals("perf")) {
+            double[] tps = Bukkit.getTPS();
+            mgr().msg(sender, "&bHiệu năng AstraxRelic");
+            sender.sendMessage(AstraxRelic.c("&7 TPS (1 phút): &f" + String.format(Locale.ROOT, "%.1f", Math.min(20.0, tps[0]))));
+            sender.sendMessage(AstraxRelic.c("&7 Vật phẩm bay: &f" + mgr().orbitEntityCount() + " &7thực thể, tốn &f"
+                    + String.format(Locale.ROOT, "%.2f", plugin.orbitMs()) + "ms &7mỗi lần, cập nhật mỗi &f" + plugin.orbitInterval() + " &7tick"));
+            sender.sendMessage(AstraxRelic.c("&7 Database: &f" + plugin.store().pendingCount() + " &7bản ghi đang chờ, lần ghi gần nhất &f"
+                    + plugin.store().lastBatchMs() + "ms &7cho &f" + plugin.store().lastBatchSize() + " &7người (chạy nền)"));
             return true;
         }
         if (sub.equals("config")) {
@@ -240,6 +251,7 @@ public final class RelicCommand implements CommandExecutor, TabCompleter {
         mgr().msg(s, "&7/relicadmin discover <người chơi> <relic>");
         mgr().msg(s, "&7/relicadmin gem <người chơi> <gem> <số>");
         mgr().msg(s, "&7/relicadmin rush <start [phút]|stop>");
+        mgr().msg(s, "&7/relicadmin perf &8(xem hiệu năng plugin)");
         mgr().msg(s, "&7/relicadmin config &8(thêm mục config còn thiếu, giữ nguyên giá trị đã chỉnh)");
         mgr().msg(s, "&7/relicadmin reload");
     }
@@ -254,9 +266,9 @@ public final class RelicCommand implements CommandExecutor, TabCompleter {
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (command.getName().equalsIgnoreCase("relicadmin")) {
             if (!sender.hasPermission("astraxrelic.admin")) return List.of();
-            if (args.length == 1) return filter(List.of("give", "remove", "drop", "bosskill", "discover", "gem", "slot", "material", "rush", "config", "reload"), args[0]);
+            if (args.length == 1) return filter(List.of("give", "remove", "drop", "bosskill", "discover", "gem", "slot", "material", "rush", "config", "perf", "reload"), args[0]);
             if (args.length == 2 && args[0].equalsIgnoreCase("rush")) return filter(List.of("start", "stop"), args[1]);
-            if (args.length == 2 && (args[0].equalsIgnoreCase("reload") || args[0].equalsIgnoreCase("config"))) return List.of();
+            if (args.length == 2 && (args[0].equalsIgnoreCase("reload") || args[0].equalsIgnoreCase("config") || args[0].equalsIgnoreCase("perf"))) return List.of();
             if (args.length == 2 && !args[0].equalsIgnoreCase("reload")) {
                 List<String> names = new ArrayList<>();
                 for (Player p : Bukkit.getOnlinePlayers()) names.add(p.getName());

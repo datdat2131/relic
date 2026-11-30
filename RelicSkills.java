@@ -369,22 +369,32 @@ public final class RelicSkills {
         part(w, Particle.EXPLOSION, loc.clone().add(0, 0.5, 0), 1, 0, 0, 0, 0);
         part(w, Particle.ELECTRIC_SPARK, loc.clone().add(0, 0.6, 0), 45, 0.9, 0.6, 0.9, 0.35);
         ring(w, Particle.ELECTRIC_SPARK, loc, 2.8, 26, 0.15, 0);
-        List<LivingEntity> struck = enemies(p, loc, 3.2);
+        List<LivingEntity> pool = enemies(p, loc, 9.5);
+        List<LivingEntity> struck = new ArrayList<>();
+        double r2 = 3.2 * 3.2;
+        for (LivingEntity e : pool) {
+            if (struck.size() >= 8) break;
+            if (e.getLocation().distanceSquared(loc) <= r2) struck.add(e);
+        }
         for (LivingEntity e : struck) {
             hit(p, e, dmg);
             knock(e, loc, 0.35, 0.3);
         }
+        int chains = 0;
         for (LivingEntity e : struck) {
+            if (chains >= 4) break;
             LivingEntity best = null;
             double bd = 36;
-            for (LivingEntity o : enemies(p, e.getLocation(), 6)) {
+            Location el = e.getLocation();
+            for (LivingEntity o : pool) {
                 if (o == e || struck.contains(o)) continue;
-                double d2 = o.getLocation().distanceSquared(e.getLocation());
+                double d2 = o.getLocation().distanceSquared(el);
                 if (d2 < bd) { bd = d2; best = o; }
             }
             if (best != null) {
-                line(w, Particle.ELECTRIC_SPARK, e.getLocation().add(0, 1, 0), best.getLocation().add(0, 1, 0), 0.3);
+                line(w, Particle.ELECTRIC_SPARK, el.clone().add(0, 1, 0), best.getLocation().add(0, 1, 0), 0.3);
                 hit(p, best, dmg * 0.5);
+                chains++;
             }
         }
     }

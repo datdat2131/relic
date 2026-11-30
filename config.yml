@@ -7,12 +7,13 @@
 
 # Phiên bản cấu trúc config. Khi plugin lên bản mới, các mục còn thiếu sẽ được TỰ THÊM vào file này
 # (giữ nguyên giá trị bạn đã chỉnh, có sao lưu config.yml.bak-...). Thêm thủ công: /relicadmin config
-config-version: 2
+config-version: 3
 
 messages:
   prefix: "&8[&bAstraxRelic&8] &7"
 
 settings:
+  autosave-minutes: 5         # chu kỳ tự lưu dữ liệu (ghi ở luồng nền, không gây lag)
   auto-update-config: true    # false = không tự thêm mục mới khi plugin cập nhật (vẫn dùng được /relicadmin config)
   slots: 3                    # số slot thường (1-3). Slot thứ 4 là slot đặc biệt, xem ultimate-quest
   max-level: 30
@@ -30,7 +31,7 @@ caps:
 # Vật phẩm mini bay quanh người chơi (thay cho particle)
 orbit:
   enabled: true
-  update-ticks: 2             # tần suất cập nhật vị trí (tick). Tăng lên nếu server nặng
+  update-ticks: 3             # tần suất cập nhật vị trí (tick). Tự gấp đôi/gấp bốn khi TPS < 18/15
   hide-from-owner: false      # true = chỉ người khác thấy, chủ không thấy
   default-scale: 0.35         # kích thước vật phẩm
 

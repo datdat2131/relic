@@ -10,16 +10,40 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Level;
 
 /** Lưu dữ liệu người chơi bằng SQLite (driver có sẵn trong Paper). */
 public final class DataStore {
     private final AstraxRelic plugin;
     private final Connection conn;
+    /** Luồng riêng duy nhất để ghi database, tuyệt đối không ghi trên luồng chính của server. */
+    private final ExecutorService writer = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "AstraxRelic-DB");
+        t.setDaemon(true);
+        return t;
+    });
+    /** Bản ghi mới nhất chưa kịp ghi xuống đĩa (dùng khi người chơi vào lại ngay sau khi thoát). */
+    private final Map<UUID, PlayerData> pending = new ConcurrentHashMap<>();
+    private final AtomicLong seq = new AtomicLong();
+    private volatile long lastBatchMs = 0;
+    private volatile int lastBatchSize = 0;
+
+    public long lastBatchMs() { return lastBatchMs; }
+
+    public int lastBatchSize() { return lastBatchSize; }
+
+    public int pendingCount() { return pending.size(); }
 
     public DataStore(AstraxRelic plugin) throws Exception {
         this.plugin = plugin;
@@ -28,6 +52,10 @@ public final class DataStore {
         File file = new File(plugin.getDataFolder(), "astraxrelic.db");
         conn = DriverManager.getConnection("jdbc:sqlite:" + file.getAbsolutePath());
         try (Statement st = conn.createStatement()) {
+            // WAL + synchronous=NORMAL: giảm mạnh số lần fsync, tránh treo server khi ổ đĩa chậm
+            st.execute("PRAGMA journal_mode=WAL");
+            st.execute("PRAGMA synchronous=NORMAL");
+            st.execute("PRAGMA busy_timeout=5000");
             st.executeUpdate("CREATE TABLE IF NOT EXISTS players ("
                     + "uuid TEXT PRIMARY KEY, name TEXT, shard INTEGER DEFAULT 0, "
                     + "dust INTEGER DEFAULT 0, core INTEGER DEFAULT 0, equipped TEXT DEFAULT '')");
@@ -53,6 +81,12 @@ public final class DataStore {
     }
 
     public synchronized PlayerData load(UUID uuid, String name) {
+        PlayerData latest = pending.get(uuid);
+        if (latest != null) {
+            PlayerData c = latest.copy();
+            c.name = name;
+            return c;
+        }
         PlayerData d = new PlayerData(uuid, name);
         try {
             try (PreparedStatement ps = conn.prepareStatement(
@@ -131,78 +165,131 @@ public final class DataStore {
         return d;
     }
 
-    public synchronized void save(PlayerData live) {
-        PlayerData d = live.copy();
+    private PlayerData snapshot(PlayerData live) {
+        PlayerData snap = live.copy();
+        snap.seq = seq.incrementAndGet();
+        return snap;
+    }
+
+    /** Lưu một người chơi ở luồng nền. Gọi an toàn từ luồng chính. */
+    public void saveAsync(PlayerData live) {
+        saveAllAsync(java.util.List.of(live));
+    }
+
+    /** Lưu nhiều người chơi trong MỘT giao dịch ở luồng nền. */
+    public void saveAllAsync(Collection<PlayerData> lives) {
+        if (lives.isEmpty()) return;
+        List<PlayerData> snaps = new ArrayList<>(lives.size());
+        for (PlayerData live : lives) {
+            PlayerData snap = snapshot(live);
+            pending.merge(snap.uuid, snap, (old, nw) -> nw.seq >= old.seq ? nw : old);
+            snaps.add(snap);
+        }
+        Runnable task = () -> {
+            List<PlayerData> toWrite = new ArrayList<>(snaps.size());
+            for (PlayerData snap : snaps) {
+                PlayerData latest = pending.get(snap.uuid);
+                if (latest != null) toWrite.add(latest);
+            }
+            writeBatch(toWrite);
+            for (PlayerData w : toWrite) pending.remove(w.uuid, w);
+        };
+        try {
+            writer.execute(task);
+        } catch (RejectedExecutionException e) {
+            task.run(); // đang tắt plugin: ghi trực tiếp
+        }
+    }
+
+    /** Chờ hàng đợi ghi chạy xong (tối đa 5 giây). Chỉ gọi ở luồng nền. */
+    public void flush() {
+        try {
+            writer.submit(() -> { }).get(5, TimeUnit.SECONDS);
+        } catch (Exception ignored) { }
+    }
+
+    private synchronized void writeBatch(List<PlayerData> snaps) {
+        if (snaps.isEmpty()) return;
+        long t0 = System.nanoTime();
         try {
             conn.setAutoCommit(false);
             try (PreparedStatement ps = conn.prepareStatement(
                     "INSERT OR REPLACE INTO players (uuid,name,shard,dust,core,equipped,boss_kills,mob_kills,blocks_mined,"
-                            + "slot4,deep_blocks,discovered,gem_inv) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)")) {
-                StringBuilder eq = new StringBuilder();
-                for (int i = 0; i < d.equipped.length; i++) {
-                    if (i > 0) eq.append(',');
-                    if (d.equipped[i] != null) eq.append(d.equipped[i]);
-                }
-                ps.setString(1, d.uuid.toString());
-                ps.setString(2, d.name);
-                ps.setInt(3, d.shard);
-                ps.setInt(4, d.dust);
-                ps.setInt(5, d.core);
-                ps.setString(6, eq.toString());
-                ps.setInt(7, d.bossKills);
-                ps.setInt(8, d.mobKills);
-                ps.setInt(9, d.blocksMined);
-                ps.setInt(10, d.slot4 ? 1 : 0);
-                ps.setInt(11, d.deepBlocks);
-                ps.setString(12, String.join(",", d.discovered));
-                StringBuilder gi = new StringBuilder();
-                for (Map.Entry<String, Integer> e : d.gemInv.entrySet()) {
-                    if (gi.length() > 0) gi.append(',');
-                    gi.append(e.getKey()).append(':').append(e.getValue());
-                }
-                ps.setString(13, gi.toString());
-                ps.executeUpdate();
-            }
-            try (PreparedStatement del = conn.prepareStatement("DELETE FROM relics WHERE uuid=?")) {
-                del.setString(1, d.uuid.toString());
-                del.executeUpdate();
-            }
-            try (PreparedStatement ins = conn.prepareStatement(
-                    "INSERT INTO relics (uuid,relic,level,charge,found_at,blocks,bosses,mobs,memory,gems) "
-                            + "VALUES (?,?,?,?,?,?,?,?,?,?)")) {
-                for (Map.Entry<String, Integer> e : d.levels.entrySet()) {
-                    RelicRecord rec = d.records.get(e.getKey());
-                    if (rec == null) rec = new RelicRecord(System.currentTimeMillis());
-                    StringBuilder mem = new StringBuilder();
-                    for (Map.Entry<String, Long> m : rec.memory.entrySet()) {
-                        if (mem.length() > 0) mem.append(',');
-                        mem.append(m.getKey()).append(':').append(m.getValue());
+                            + "slot4,deep_blocks,discovered,gem_inv) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)");
+                 PreparedStatement del = conn.prepareStatement("DELETE FROM relics WHERE uuid=?");
+                 PreparedStatement ins = conn.prepareStatement(
+                         "INSERT INTO relics (uuid,relic,level,charge,found_at,blocks,bosses,mobs,memory,gems) "
+                                 + "VALUES (?,?,?,?,?,?,?,?,?,?)")) {
+                for (PlayerData d : snaps) {
+                    StringBuilder eq = new StringBuilder();
+                    for (int i = 0; i < d.equipped.length; i++) {
+                        if (i > 0) eq.append(',');
+                        if (d.equipped[i] != null) eq.append(d.equipped[i]);
                     }
-                    StringBuilder gm = new StringBuilder();
-                    for (int i = 0; i < rec.gems.length; i++) {
-                        if (i > 0) gm.append(',');
-                        if (rec.gems[i] != null) gm.append(rec.gems[i]);
+                    ps.setString(1, d.uuid.toString());
+                    ps.setString(2, d.name);
+                    ps.setInt(3, d.shard);
+                    ps.setInt(4, d.dust);
+                    ps.setInt(5, d.core);
+                    ps.setString(6, eq.toString());
+                    ps.setInt(7, d.bossKills);
+                    ps.setInt(8, d.mobKills);
+                    ps.setInt(9, d.blocksMined);
+                    ps.setInt(10, d.slot4 ? 1 : 0);
+                    ps.setInt(11, d.deepBlocks);
+                    ps.setString(12, String.join(",", d.discovered));
+                    StringBuilder gi = new StringBuilder();
+                    for (Map.Entry<String, Integer> e : d.gemInv.entrySet()) {
+                        if (gi.length() > 0) gi.append(',');
+                        gi.append(e.getKey()).append(':').append(e.getValue());
                     }
-                    ins.setString(1, d.uuid.toString());
-                    ins.setString(2, e.getKey());
-                    ins.setInt(3, e.getValue());
-                    ins.setInt(4, 0);
-                    ins.setLong(5, rec.foundAt);
-                    ins.setInt(6, rec.blocks);
-                    ins.setInt(7, rec.bosses);
-                    ins.setInt(8, rec.mobs);
-                    ins.setString(9, mem.toString());
-                    ins.setString(10, gm.toString());
-                    ins.addBatch();
+                    ps.setString(13, gi.toString());
+                    ps.executeUpdate();
+
+                    del.setString(1, d.uuid.toString());
+                    del.executeUpdate();
+
+                    for (Map.Entry<String, Integer> e : d.levels.entrySet()) {
+                        RelicRecord rec = d.records.get(e.getKey());
+                        if (rec == null) rec = new RelicRecord(System.currentTimeMillis());
+                        StringBuilder mem = new StringBuilder();
+                        for (Map.Entry<String, Long> m : rec.memory.entrySet()) {
+                            if (mem.length() > 0) mem.append(',');
+                            mem.append(m.getKey()).append(':').append(m.getValue());
+                        }
+                        StringBuilder gm = new StringBuilder();
+                        for (int i = 0; i < rec.gems.length; i++) {
+                            if (i > 0) gm.append(',');
+                            if (rec.gems[i] != null) gm.append(rec.gems[i]);
+                        }
+                        ins.setString(1, d.uuid.toString());
+                        ins.setString(2, e.getKey());
+                        ins.setInt(3, e.getValue());
+                        ins.setInt(4, 0);
+                        ins.setLong(5, rec.foundAt);
+                        ins.setInt(6, rec.blocks);
+                        ins.setInt(7, rec.bosses);
+                        ins.setInt(8, rec.mobs);
+                        ins.setString(9, mem.toString());
+                        ins.setString(10, gm.toString());
+                        ins.addBatch();
+                    }
+                    ins.executeBatch();
                 }
-                ins.executeBatch();
             }
             conn.commit();
         } catch (SQLException e) {
             try { conn.rollback(); } catch (SQLException ignored) { }
-            plugin.getLogger().log(Level.SEVERE, "Lỗi lưu dữ liệu " + d.uuid, e);
+            plugin.getLogger().log(Level.SEVERE, "Lỗi lưu dữ liệu người chơi", e);
         } finally {
             try { conn.setAutoCommit(true); } catch (SQLException ignored) { }
+            long ms = (System.nanoTime() - t0) / 1_000_000L;
+            lastBatchMs = ms;
+            lastBatchSize = snaps.size();
+            if (ms > 2000) {
+                plugin.getLogger().warning("Ghi database mất " + ms + "ms cho " + snaps.size()
+                        + " người chơi (ổ đĩa chậm?). Việc này chạy nền nên không gây lag server.");
+            }
         }
     }
 
@@ -218,6 +305,16 @@ public final class DataStore {
             plugin.getLogger().log(Level.SEVERE, "Lỗi đọc Astrax Archive", e);
         }
         return out;
+    }
+
+    /** Ghi người khám phá đầu tiên ở luồng nền (việc xác định người đầu tiên đã làm trong bộ nhớ). */
+    public void recordFirstAsync(String relic, UUID uuid, String name) {
+        Runnable task = () -> tryRecordFirst(relic, uuid, name);
+        try {
+            writer.execute(task);
+        } catch (RejectedExecutionException e) {
+            task.run();
+        }
     }
 
     /** Ghi người khám phá đầu tiên. Trả true nếu đây thật sự là người đầu tiên. */
@@ -254,7 +351,17 @@ public final class DataStore {
         return out;
     }
 
-    public synchronized void close() {
-        try { conn.close(); } catch (SQLException ignored) { }
+    public void close() {
+        writer.shutdown();
+        try {
+            if (!writer.awaitTermination(20, TimeUnit.SECONDS)) {
+                plugin.getLogger().warning("Hàng đợi ghi dữ liệu chưa xong sau 20 giây khi tắt plugin.");
+            }
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+        synchronized (this) {
+            try { conn.close(); } catch (SQLException ignored) { }
+        }
     }
 }

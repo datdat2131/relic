@@ -15,7 +15,9 @@ public final class AstraxRelic extends JavaPlugin {
     private RelicManager manager;
     private RelicGui gui;
     private RelicSkills skills;
-    private long auraTicks;
+    private long serverTicks;
+    private volatile double orbitMs;
+    private volatile int orbitInterval = 3;
     private int seconds;
 
     public static AstraxRelic get() { return instance; }
@@ -27,6 +29,10 @@ public final class AstraxRelic extends JavaPlugin {
     public RelicGui gui() { return gui; }
 
     public RelicSkills skills() { return skills; }
+
+    public double orbitMs() { return orbitMs; }
+
+    public int orbitInterval() { return orbitInterval; }
 
     /** Chuyển chuỗi có mã màu & thành Component (không in nghiêng). */
     public static Component c(String legacy) {
@@ -78,11 +84,19 @@ public final class AstraxRelic extends JavaPlugin {
             getLogger().info("Đã kết nối PlaceholderAPI.");
         }
 
-        // Vật phẩm mini bay quanh người
+        // Vật phẩm mini bay quanh người. Tự giảm tần suất cập nhật khi TPS tụt để không làm server nặng thêm.
         Bukkit.getScheduler().runTaskTimer(this, () -> {
-            auraTicks++;
-            for (Player p : Bukkit.getOnlinePlayers()) manager.orbitTick(p, auraTicks);
-        }, 20L, manager.orbitUpdateTicks);
+            serverTicks++;
+            int base = manager.orbitUpdateTicks;
+            double tps = Bukkit.getTPS()[0];
+            int interval = tps < 15.0 ? base * 4 : (tps < 18.0 ? base * 2 : base);
+            orbitInterval = interval;
+            if (serverTicks % interval != 0) return;
+            long t0 = System.nanoTime();
+            for (Player p : Bukkit.getOnlinePlayers()) manager.orbitTick(p, serverTicks);
+            double ms = (System.nanoTime() - t0) / 1_000_000.0;
+            orbitMs = orbitMs * 0.9 + ms * 0.1;
+        }, 20L, 1L);
         // Nội tại theo giây (Haste, Hồi Phục)
         Bukkit.getScheduler().runTaskTimer(this, () -> {
             seconds++;
@@ -90,7 +104,8 @@ public final class AstraxRelic extends JavaPlugin {
             for (Player p : Bukkit.getOnlinePlayers()) manager.secondTick(p, seconds);
         }, 20L, 20L);
         // Tự động lưu mỗi 5 phút
-        Bukkit.getScheduler().runTaskTimerAsynchronously(this, () -> manager.saveAll(), 6000L, 6000L);
+        long saveTicks = manager.autosaveMinutes * 1200L;
+        Bukkit.getScheduler().runTaskTimerAsynchronously(this, () -> manager.saveAll(), saveTicks, saveTicks);
 
         getLogger().info("AstraxRelic đã bật với " + manager.relics.size() + " Di Vật.");
     }

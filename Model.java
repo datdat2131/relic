@@ -273,6 +273,7 @@ public final class Model {
         public final Map<String, RelicRecord> records = new HashMap<>();
         public final Set<String> discovered = new HashSet<>();
         public final Map<String, Integer> gemInv = new HashMap<>();
+        public long seq;
         public volatile Map<Stat, Double> cache;
         public volatile List<ActivePassive> passiveCache;
         public final Map<String, Long> cooldowns = new ConcurrentHashMap<>();
